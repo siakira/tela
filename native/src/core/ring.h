@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/os.h"
+#include "core/perf.h"
 
 #include <cuda_runtime.h>
 
@@ -52,12 +53,16 @@ inline std::unique_ptr<Pinned> try_pin(std::size_t bytes) {
   return bytes > 0 ? std::make_unique<Pinned>(bytes) : nullptr;
 }
 
+// Best-effort page lock: the bytes are staging buffers for streamed weights, so a host that cannot wire them
+// still works, just with slower H2D. Degrading here keeps a low-RAM machine decoding instead of aborting, and
+// the fallback is reported through [tela:perf] like every other degraded path.
 inline std::unique_ptr<Pinned> pin_checked(std::size_t bytes, const char* label, std::size_t headroom_bytes = 0) {
   const std::size_t avail = os::host_mem_available_bytes();
-  if (avail > 0 && (bytes > avail || headroom_bytes > avail - bytes))
-    throw std::runtime_error(std::string(label) + ": need " + std::to_string(bytes + headroom_bytes) +
-                             " pinned host bytes, only " + std::to_string(avail) + " available");
-  return std::make_unique<Pinned>(bytes);
+  if (avail > 0 && (bytes > avail || headroom_bytes > avail - bytes)) {
+    perf::state().note("pin_checked_pageable", "low_host_ram");
+    return Pinned::unpinned(bytes);
+  }
+  return std::make_unique<Pinned>(bytes, true);
 }
 
 struct Pieces {
