@@ -25,6 +25,9 @@ class Heap {
   void* alloc_unmapped(std::size_t bytes, std::size_t align = 256);
   void reserve_host(std::size_t bytes, std::size_t pin_from_bytes = k_no_tail);
   void pin_host_tail(std::size_t from_bytes);
+  // Drops the page lock without touching the shadow contents. The head of the model no longer streams from
+  // host once sampling is over, so the locked tail can go back to the OS while the VAE decodes.
+  void unpin_host() noexcept;
   void align_granularity();
   void reset();
   void set_resident(std::size_t keep_bytes, cudaStream_t stream);

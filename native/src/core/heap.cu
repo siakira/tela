@@ -219,6 +219,13 @@ void Heap::pin_host_tail(std::size_t from_bytes) {
   apply_pin_tail(from_bytes, end);
 }
 
+void Heap::unpin_host() noexcept {
+  if (!host_) return;
+  host_->unpin();
+  host_pin_from_ = k_no_tail;
+  host_pin_end_ = 0;
+}
+
 void* Heap::alloc(std::size_t bytes, std::size_t align) {
   if (bytes == 0) throw std::invalid_argument("Heap: allocation must be nonzero");
   if (align == 0 || (align & (align - 1)) != 0) throw std::invalid_argument("Heap: alignment must be a power of two");

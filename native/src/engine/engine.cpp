@@ -801,6 +801,10 @@ void run_dit(h3_engine& e, RenderState& s, const h3_inputs& in, h3_outputs& out)
 }
 
 void decode_outputs(h3_engine& e, RenderState& s, h3_outputs& out) {
+  // Sampling is over, so nothing streams out of the DiT host shadow any more. Give its page lock back before
+  // the VAE decoder asks for one: both are multi-GiB staging buffers and the decode only needs the device.
+  e.model.heap.unpin_host();
+  e.model.branch_heap.unpin_host();
   Codecs& codecs = ensure_codecs(e);
   const std::size_t decode_scratch =
       e.result.dwd_frames.empty()
