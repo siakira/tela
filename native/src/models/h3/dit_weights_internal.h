@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/math.h"
+#include "core/os.h"
 #include "core/pinned_uploader.h"
 #include "core/safetensors.h"
 #include "kernels/linear/calibrate_int4.h"
@@ -45,6 +46,13 @@ struct Load {
   std::byte* block_stage = nullptr;
   std::size_t block_base_offset = 0;
   std::size_t block_stage_bytes = 0;
+
+  mutable std::vector<std::pair<const std::byte*, std::size_t>> reads;
+
+  // Hands the checkpoint pages read so far back to the OS. A block is read once and never re-read, so its
+  // pages can go while the next block streams in; without this the 19.5 GB mapping stays resident through
+  // the host-shadow pin that runs at i == resident.
+  void flush_pages() const;
 
   void* alloc(std::size_t bytes, std::size_t align = 256) const {
     if (!block_stage) return heap.alloc(bytes, align);
@@ -141,6 +149,7 @@ int load_dit_blocks(Model& model, Load& l, Heap& scratch, std::size_t effective_
     for (int j = 0; j < 4; ++j) *slots[j] = load_linear_fn(i, j, std::size_t(i) * 4 + j);
     finish_block(model, l, i, stage_buf);
     on_block_fn(i);
+    l.flush_pages();
   }
   return resident;
 }

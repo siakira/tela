@@ -175,7 +175,19 @@ ResolvedTensor resolve_tensor(const Load& l, std::string_view rel_name, bool cou
       return {l.overlay, l.overlay_path, std::move(oname)};
     }
   }
-  return {&l.file, &l.path, std::string(l.root) + std::string(rel_name)};
+  const std::string name = std::string(l.root) + std::string(rel_name);
+  if (l.file.has(name)) {
+    const TensorView& view = l.file.at(name);
+    l.reads.emplace_back(view.data, view.bytes);
+  }
+  return {&l.file, &l.path, std::move(name)};
+}
+
+void Load::flush_pages() const {
+  if (reads.empty()) return;
+  for (const auto& [data, bytes] : reads) file.advise_dontneed(data, bytes);
+  reads.clear();
+  os::trim_working_set();
 }
 
 bool has_tensor(const Load& l, std::string_view rel_name) {
